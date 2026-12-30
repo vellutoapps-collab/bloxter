@@ -1595,6 +1595,45 @@
     }
   }
 
+
+  /* Feed ao vivo: consulta a primeira página de tempos em tempos e avisa
+     quando há posts novos, sem recarregar nem mexer na rolagem. */
+  let liveTimer = null;
+  let livePending = [];
+  function startLiveFeed() {
+    stopLiveFeed();
+    const list = $('#posts');
+    if (!list || document.body.dataset.page !== 'home') return;
+    let pill = document.getElementById('bx-live-pill');
+    if (!pill) {
+      pill = document.createElement('button');
+      pill.id = 'bx-live-pill'; pill.type = 'button'; pill.className = 'bx-live-pill'; pill.hidden = true;
+      list.before(pill);
+      pill.addEventListener('click', () => {
+        const fresh = livePending.filter((post) => !document.querySelector(`[data-post="${post.id}"]`));
+        livePending = []; pill.hidden = true;
+        if (!fresh.length) return;
+        const anchor = list.querySelector('.post:not(.post-pinned):not(.post-sponsored)');
+        const html = fresh.map((post) => postHTML(post).replace('class="post ', 'class="post post-new ')).join('');
+        if (anchor) anchor.insertAdjacentHTML('beforebegin', html); else list.insertAdjacentHTML('afterbegin', html);
+        list.querySelector('.empty')?.remove();
+        window.scrollTo({ top: Math.max(0, list.getBoundingClientRect().top + window.scrollY - 80), behavior: 'smooth' });
+      });
+    }
+    const check = async () => {
+      if (document.hidden || !document.getElementById('posts')) return;
+      try {
+        const data = await api(`feed?tab=${state.feedTab}`);
+        const known = new Set([...document.querySelectorAll('[data-post]')].map((el) => Number(el.dataset.post)));
+        livePending = (data.posts || []).filter((post) => !known.has(Number(post.id)));
+        pill.hidden = !livePending.length;
+        if (livePending.length) pill.textContent = livePending.length === 1 ? '1 novo post · ver' : `${livePending.length} novos posts · ver`;
+      } catch { /* silencioso: tenta de novo no próximo ciclo */ }
+    };
+    liveTimer = setInterval(check, 25000);
+  }
+  function stopLiveFeed() { if (liveTimer) clearInterval(liveTimer); liveTimer = null; livePending = []; }
+
   function setFeed() {
     feed.endpoint = `feed?tab=${state.feedTab}`;
     feed.emptyHTML = `<div class="empty"><b>${t('home.emptyTitle')}</b>${state.feedTab === 'following' ? t('home.emptyFollowing') : t('home.emptyText')}</div>`;
@@ -2243,6 +2282,8 @@
         const r = await api(`users/${encodeURIComponent(el.dataset.user)}/follow`, { method: 'POST', body: el.dataset.post ? { post_id: Number(el.dataset.post) } : undefined });
         el.textContent = r.following ? t('unfollow') : (el.dataset.fm ? t('followBack') : t('follow'));
         el.classList.toggle('ghost', r.following);
+        el.classList.remove('follow-pop'); void el.offsetWidth; el.classList.add('follow-pop');
+        toast(r.following ? `Agora você segue @${el.dataset.user}` : `Você deixou de seguir @${el.dataset.user}`);
         if (el.dataset.profile) { const c = $('#c-followers'); if (c) c.textContent = Number(r.followers).toLocaleString(state.lang === 'pt' ? 'pt-BR' : 'en-US'); }
       } catch (e) { toast(errMsg(e)); }
     },
@@ -2630,7 +2671,7 @@
     $, root, esc, debounce, store, state, t, errMsg, api, toast, ICON, avatar, ago, hhmm, fmt, PAGEUP_PAGES,
     accountPath, toggles, langToggle, setTitle, go, safeNext, appShell, publicShell, refreshShellText,
     setActiveNav, updateBadge, pollUnread, badges, followLabel, userRow, usernameChecker, postHTML, loadMoreBtn, feed,
-    loadPosts, setFeed, forms, actions, openSheet, openReport, openPost, openImageViewer, imagesHTML, subscribePush, applyLang, applyTheme, openProfileDetails, openOnboarding, init,
+    loadPosts, setFeed, startLiveFeed, stopLiveFeed, forms, actions, openSheet, openReport, openPost, openImageViewer, imagesHTML, subscribePush, applyLang, applyTheme, openProfileDetails, openOnboarding, init,
     music: { seek: (bar, sec) => { if (bar === music.bar && music.player) { try { music.player.seekTo(sec, true); } catch { /* ignore */ } } }, html: musicHTML, prepare: () => loadYT().catch(() => null), ytId, ytStart, parseTime, fmtTime, stop: stopMusic, sync: syncMusicUI, autoButton: () => `<button type="button" class="btn ghost sm" data-act="musicauto" aria-pressed="${music.autoFollow}">${music.autoFollow ? 'Som automático ligado' : 'Som automático'}</button>`, setAuto: setAutoMusic },
   };
 

@@ -47,7 +47,7 @@
         box.innerHTML = users.length ? users.map((u) => userRow(u)).join('') : `<div class="empty">${t('search.empty')}</div>`;
       } catch (e) { if (my === seq) box.innerHTML = `<div class="empty">${esc(errMsg(e))}</div>`; }
     };
-    input.addEventListener('input', debounce(run, 300));
+    input.addEventListener('input', debounce(run, 180));
     if (q0) run();
     else { showTrending(); input.focus(); }
   }

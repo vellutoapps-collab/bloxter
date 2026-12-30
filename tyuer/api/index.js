@@ -2831,6 +2831,26 @@ module.exports = async (req, res) => {
       return send({ following: !del.length, followers: Number(n.n) });
     }
 
+    // ---------- EM ALTA DO DIA (posts) ----------
+    // GET /api/trending-posts?limit=5 -> posts das últimas 24h por engajamento real.
+    if (a === 'trending-posts' && method === 'GET') {
+      need();
+      const limit = Math.min(Math.max(parseInt(q.get('limit'), 10) || 5, 1), 10);
+      const rows = await sql`
+        SELECT p.id, p.body, p.created_at, u.id AS uid, u.username, u.name, u.avatar_v, u.verified, u.is_ai, u.pageup,
+          (SELECT count(*) FROM likes l WHERE l.post_id = p.id)::int AS likes,
+          EXISTS (SELECT 1 FROM likes l WHERE l.post_id = p.id AND l.user_id = ${me}) AS liked,
+          false AS sponsored,
+          ((SELECT count(*) FROM likes l WHERE l.post_id = p.id)
+           + 2 * (SELECT count(*) FROM comments c WHERE c.post_id = p.id)
+           + 3 * (SELECT count(*) FROM reposts r WHERE r.post_id = p.id))::int AS score
+        FROM posts p JOIN users u ON u.id = p.user_id
+        WHERE p.created_at > now() - interval '24 hours' AND u.banned_at IS NULL
+        ORDER BY score DESC, p.id DESC LIMIT ${limit}`;
+      const posts = (await decorate(rows)).map((r) => ({ ...mapPost(r), score: r.score }));
+      return send({ posts });
+    }
+
     // ---------- TOP # (hashtags em alta) ----------
     // GET /api/trending?range=day|week|all&limit=10 -> hashtags mais usadas no período.
     if (a === 'trending' && method === 'GET') {

@@ -46,17 +46,32 @@
         <button data-act="tab" data-val="all" class="${state.feedTab === 'all' ? 'on' : ''}">${t('home.forYou')}</button>
         <button data-act="tab" data-val="following" class="${state.feedTab === 'following' ? 'on' : ''}">${t('home.following')}</button>
       </div>
-      <div id="posts"></div><div id="more"></div>`;
+      <section class="bx-trending" id="bx-trending" aria-label="Em alta hoje" hidden><div class="bx-trending-head"><h2>Em alta hoje</h2><a href="/trending">Ver Top #</a></div><div id="bx-trending-posts"></div></section><div id="posts"></div><div id="more"></div>`;
     loadSitePopup(view);
     setupPageUp(view);
     setupComposerPhotos(view);
     setFeed();
-    loadPosts(true);
+    loadPosts(true).then(() => BX.startLiveFeed && BX.startLiveFeed());
+    loadTrendingToday();
     // Banner "Seja verificado": só aparece se o administrador ligou e a pessoa ainda não é verificada.
     if (window.BXVerifiedOffer) {
       BXVerifiedOffer.mount(view, { api, state, toast, errMsg, onVerified: () => { loadPosts(true); refreshShellText(); } });
     }
     await loadStories();
+  }
+
+
+  async function loadTrendingToday() {
+    const box = document.getElementById('bx-trending');
+    const list = document.getElementById('bx-trending-posts');
+    if (!box || !list) return;
+    try {
+      const { posts = [] } = await api('trending-posts?limit=3');
+      const hot = posts.filter((post) => Number(post.score || 0) > 0);
+      if (!hot.length) { box.hidden = true; return; }
+      list.innerHTML = hot.map((post) => postHTML(post)).join('');
+      box.hidden = false;
+    } catch { box.hidden = true; }
   }
 
   // Popup criado em /administracao (imagem, texto, link e duração). Some sozinho quando a duração acaba.
